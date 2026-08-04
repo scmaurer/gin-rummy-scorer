@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollywood Gin Scorer</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --ink: #16181d;
+    --muted: #6b7280;
+    --faint: #9aa1ad;
+    --line: #dfe2e8;
+    --accent: #14603c;
+    --accent-soft: #e8f2ec;
+    --field: #ffffff;
+    --closed: #f0f1f4;
+    --pos: #14603c;
+    --neg: #b03030;
+    --gold: #8a5a12;
+    --p1: #c0392b;
+    --p2: #1b5fb0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --card: #1c1f25;
+      --ink: #e9ebef;
+      --muted: #9aa1ad;
+      --faint: #767e8b;
+      --line: #2e333b;
+      --accent: #3fbc80;
+      --accent-soft: #1d2a24;
+      --field: #23272e;
+      --closed: #24282f;
+      --pos: #3fbc80;
+      --neg: #ff8a7a;
+      --gold: #d9a44a;
+      --p1: #ff8577;
+      --p2: #6fb1ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  .wrap { max-width: 620px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); font-size: 0.9rem; margin: 0 0 24px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 20px; margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--muted); margin: 0 0 16px; font-weight: 600;
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .card h2 .norm { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  label { display: block; font-size: 0.85rem; font-weight: 500; margin-bottom: 6px; }
+  input[type="text"], input[type="number"] {
+    width: 100%; padding: 10px 12px; font-size: 1rem; font-family: inherit;
+    color: var(--ink); background: var(--field);
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  .row { display: flex; gap: 12px; }
+  .row .field { flex: 1; }
+  .money { position: relative; }
+  .money input { padding-left: 26px; }
+  .money::before {
+    content: "$"; position: absolute; left: 12px; top: 50%;
+    transform: translateY(-50%); color: var(--muted); pointer-events: none;
+  }
+  .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0; }
+  .check input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+  .check .txt { font-weight: 500; font-size: 0.95rem; }
+  .check .hint { display: block; font-weight: 400; color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+  button {
+    padding: 13px; font: inherit; font-weight: 600; color: #fff;
+    background: var(--accent); border: none; border-radius: 10px; cursor: pointer; width: 100%;
+  }
+  button:hover { filter: brightness(1.08); }
+  button.ghost {
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); font-weight: 500;
+  }
+  button.ghost:hover { color: var(--ink); filter: none; }
+  button.gold { background: var(--gold); }
+  button:disabled { opacity: 0.45; cursor: default; filter: none; }
+  .err { color: var(--neg); font-size: 0.82rem; margin-top: 6px; display: none; }
+
+  .seg { display: flex; gap: 6px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label {
+    flex: 1; margin: 0; text-align: center; padding: 9px 4px;
+    border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+    font-size: 0.88rem; font-weight: 500; background: var(--field);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seg input:checked + label { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .seg.gold input:checked + label { background: var(--gold); border-color: var(--gold); }
+
+  /* ---- board ---- */
+  #board { display: none; }
+  .roll { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 10px; margin-bottom: 10px; }
+  .roll:last-of-type { margin-bottom: 0; }
+  .roll.done { background: var(--closed); }
+  .rhead {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 8px; margin-bottom: 8px; cursor: pointer; user-select: none;
+  }
+  .roll.collapsed { padding-bottom: 12px; }
+  .roll.collapsed .rhead { margin-bottom: 0; }
+  /* disclosure triangle drawn in CSS so it never depends on glyph coverage */
+  .chev {
+    display: inline-block; width: 0; height: 0; margin-right: 8px;
+    border-left: 5px solid var(--faint);
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    transition: transform .12s ease;
+  }
+  .roll:not(.collapsed) .chev { transform: rotate(90deg); }
+  .rhead:hover .chev { border-left-color: var(--ink); }
+  .rname { font-size: 0.8rem; font-weight: 600; }
+  .rmult {
+    font-size: 0.68rem; font-weight: 700; color: #fff; background: var(--gold);
+    padding: 1px 6px; border-radius: 5px; margin-left: 6px; vertical-align: 1px;
+  }
+  .rmult.base { background: var(--faint); }
+  .rnet { font-size: 0.8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .rnet b { font-weight: 700; }
+  .rnet.pl0 { color: var(--p1); }
+  .rnet.pl1 { color: var(--p2); }
+  .rnet.prov { opacity: 0.65; }
+
+  /* ---- T-chart ---- */
+  .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: start; }
+  .tc { min-width: 0; }
+  .tcg {
+    font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--faint); font-weight: 600; text-align: center; margin-bottom: 3px;
+  }
+  .tc.shut .tcg { color: var(--accent); }
+  table.tt { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.tt th, table.tt td {
+    width: 50%; text-align: center; padding: 1px 3px;
+    font-variant-numeric: tabular-nums; font-size: 0.82rem; line-height: 1.45;
+  }
+  /* the stem and crossbar of the T */
+  table.tt th:first-child, table.tt td:first-child { border-right: 1.5px solid var(--ink); }
+  table.tt thead th {
+    border-bottom: 1.5px solid var(--ink); font-size: 0.72rem; font-weight: 700;
+    padding-bottom: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  table.tt thead th:first-child { color: var(--p1); }
+  table.tt thead th:last-child  { color: var(--p2); }
+  table.tt tbody td { color: var(--muted); }
+  table.tt tfoot td {
+    border-top: 1.5px solid var(--ink); padding-top: 3px;
+    font-weight: 700; font-size: 0.9rem;
+  }
+  table.tt tfoot tr.bx td { border-top: none; font-weight: 500; font-size: 0.62rem; color: var(--faint); padding-top: 0; }
+  table.tt tfoot td.won.pl0 { color: var(--p1); }
+  table.tt tfoot td.won.pl1 { color: var(--p2); }
+  table.tt tfoot td.lost { color: var(--faint); }
+  /* ---- per-game money breakdown ---- */
+  .bd {
+    width: 100%; border-collapse: collapse; margin-top: 6px; table-layout: fixed;
+    font-variant-numeric: tabular-nums; line-height: 1.5;
+  }
+  .bd td {
+    padding: 0; color: var(--muted); font-size: 0.62rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .bd td:first-child { width: 50%; padding-right: 4px; }
+  .bd td:last-child { text-align: right; }
+  .bd tr.mid td { color: var(--gold); }
+  .bd tr.tot td {
+    border-top: 1px solid var(--line); padding-top: 2px;
+    font-weight: 700; font-size: 0.72rem; color: var(--ink);
+  }
+  .bd tr.tot.pl0 td { color: var(--p1); }
+  .bd tr.tot.pl1 td { color: var(--p2); }
+  .bd tr.cap td {
+    text-align: center; color: var(--faint); font-size: 0.58rem;
+    text-transform: uppercase; letter-spacing: 0.04em; padding-bottom: 1px;
+  }
+  .bd.prov { opacity: 0.55; }
+  .bd.prov tr.tot td { font-weight: 600; }
+  .tcs { font-size: 0.62rem; text-align: center; color: var(--faint); margin-top: 6px; }
+
+  @media (max-width: 560px) {
+    .roll { padding: 10px 8px 8px; }
+    .charts { gap: 7px; }
+    table.tt th, table.tt td { font-size: 0.76rem; padding: 1px 1px; }
+    table.tt thead th { font-size: 0.66rem; }
+    table.tt tfoot td { font-size: 0.82rem; }
+    .bd td { font-size: 0.55rem; }
+    .bd tr.tot td { font-size: 0.64rem; }
+    .bd tr.cap td { font-size: 0.5rem; }
+  }
+
+  .total { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
+  .total .tcol:last-child { border-left: 1px solid var(--line); }
+  .tlbl {
+    font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.07em;
+    color: var(--faint); font-weight: 600; margin-bottom: 2px;
+  }
+  .total .amt { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .total .who { font-size: 0.75rem; color: var(--muted); line-height: 1.35; }
+  .total .amt.pl0 { color: var(--p1); }
+  .total .amt.pl1 { color: var(--p2); }
+  .total #projAmt { opacity: 0.75; }
+  .pending { font-size: 0.72rem; color: var(--faint); margin-top: 10px; text-align: center; }
+  .stakes {
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 16px;
+    font-size: 0.73rem; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .stakes b { color: var(--ink); font-weight: 600; }
+  .stakes .sk { color: var(--gold); font-weight: 700; }
+  @media (max-width: 400px) { .total .amt { font-size: 1.4rem; } }
+
+  #log { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+  #log li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  #log li:last-child { border-bottom: none; }
+  #log li.rollev {
+    text-align: center; font-size: 0.72rem; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--gold); font-weight: 700;
+  }
+  #log .top { display: flex; justify-content: space-between; gap: 10px; }
+  #log .lw { font-weight: 600; }
+  #log .ld { color: var(--muted); flex: 1; }
+  #log .lp { font-variant-numeric: tabular-nums; font-weight: 600; }
+  #log .route { font-size: 0.7rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 0.85rem; margin: 0; }
+  .btns { display: flex; gap: 10px; margin-top: 10px; }
+  .savestate {
+    margin-top: 12px; text-align: center; font-size: 0.7rem; color: var(--faint);
+  }
+  .savestate.bad {
+    color: #fff; background: var(--neg); font-weight: 700; font-size: 0.72rem;
+    padding: 7px 10px; border-radius: 8px; letter-spacing: 0.01em;
+  }
+  .over { text-align: center; padding: 14px; border-radius: 10px; background: var(--accent-soft); font-weight: 600; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hollywood Gin Scorer</h1>
+  <p class="sub" id="tagline">Three games at once &middot; first to 150</p>
+
+  <!-- ================= SETUP ================= -->
+  <form id="setup" novalidate>
+    <div class="card">
+      <h2>Players</h2>
+      <div class="row">
+        <div class="field">
+          <label for="p1">Player 1</label>
+          <input type="text" id="p1" placeholder="Name" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="p2">Player 2</label>
+          <input type="text" id="p2" placeholder="Name" autocomplete="off">
+        </div>
+      </div>
+      <p class="err" id="nameErr">Enter a name for both players.</p>
+    </div>
+
+    <div class="card">
+      <h2>Stakes <span class="norm">settled per game</span></h2>
+      <div class="row">
+        <div class="field money">
+          <label for="perGame">Per game</label>
+          <input type="number" id="perGame" value="0.00" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div class="field money">
+          <label for="perBox">Per box</label>
+          <input type="number" id="perBox" value="0.00" min="0" step="0.01" inputmode="decimal">
+        </div>
+        <div class="field money">
+          <label for="perPoint">Per point</label>
+          <input type="number" id="perPoint" value="0.00" min="0" step="0.01" inputmode="decimal">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Rules</h2>
+      <div class="row">
+        <div class="field">
+          <label for="target">Game to</label>
+          <input type="number" id="target" value="150" min="1" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="ginBonus">Gin bonus</label>
+          <input type="number" id="ginBonus" value="25" min="0" step="1" inputmode="numeric">
+        </div>
+        <div class="field">
+          <label for="undercutBonus">Undercut</label>
+          <input type="number" id="undercutBonus" value="25" min="0" step="1" inputmode="numeric">
+        </div>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="skunk">
+        <span class="txt">Skunk doubles
+          <span class="hint">If the loser finishes a game with 0 points, that game&rsquo;s settlement is doubled.</span>
+        </span>
+      </label>
+    </div>
+
+    <button type="submit">Start Match</button>
+  </form>
+
+  <!-- ================= BOARD ================= -->
+  <div id="board">
+    <div class="over" id="over" style="display:none"></div>
+
+    <div class="card">
+      <h2>Settlement</h2>
+      <div class="total">
+        <div class="tcol">
+          <div class="tlbl">Settled</div>
+          <div class="amt" id="settledAmt">$0.00</div>
+          <div class="who" id="settledWho">&mdash;</div>
+        </div>
+        <div class="tcol">
+          <div class="tlbl">Including open</div>
+          <div class="amt" id="projAmt">$0.00</div>
+          <div class="who" id="projWho">&mdash;</div>
+        </div>
+      </div>
+      <div class="pending" id="pending"></div>
+      <div class="stakes" id="stakes"></div>
+    </div>
+
+    <div class="card">
+      <h2>Rolls <span class="norm" id="rollCount"></span></h2>
+      <div id="rolls"></div>
+    </div>
+
+    <div class="card" id="entryCard">
+      <h2>Score a Hand</h2>
+      <div class="field">
+        <label>Knocked by</label>
+        <div class="seg" id="segWho"></div>
+      </div>
+      <div class="field">
+        <label>Result</label>
+        <div class="seg">
+          <input type="radio" name="type" id="tKnock" value="knock" checked><label for="tKnock">Knock</label>
+          <input type="radio" name="type" id="tGin" value="gin"><label for="tGin">Gin</label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field" id="knockDwWrap">
+          <label for="knockDw">Knocker&rsquo;s deadwood</label>
+          <input type="number" id="knockDw" min="0" step="1" inputmode="numeric" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="oppDw">Opponent&rsquo;s deadwood</label>
+          <input type="number" id="oppDw" min="0" step="1" inputmode="numeric" placeholder="0">
+        </div>
+      </div>
+      <p class="err" id="handErr">Enter both deadwood counts.</p>
+      <button type="button" id="addHand" style="margin-top:16px">Record Hand</button>
+    </div>
+
+    <div class="card">
+      <h2>Roll It <span class="norm">start a fresh Hollywood</span></h2>
+      <div class="field">
+        <div class="seg gold">
+          <input type="radio" name="mult" id="m1" value="1" checked><label for="m1">Same stakes</label>
+          <input type="radio" name="mult" id="m2" value="2"><label for="m2">Double</label>
+          <input type="radio" name="mult" id="m3" value="3"><label for="m3">Triple</label>
+        </div>
+      </div>
+      <button type="button" class="gold" id="addRoll">Roll It</button>
+    </div>
+
+    <div class="card">
+      <h2>History <span class="norm" id="handCount"></span></h2>
+      <ul id="log"></ul>
+      <p class="empty" id="logEmpty">No hands played yet.</p>
+      <div class="btns">
+        <button type="button" class="ghost" id="undo">Undo</button>
+        <button type="button" class="ghost" id="reset">New Match</button>
+      </div>
+      <div class="btns">
+        <button type="button" class="ghost" id="backup">Backup File</button>
+        <button type="button" class="ghost" id="restoreBtn">Restore File</button>
+      </div>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+      <div class="savestate" id="saveState"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const money = n => '$' + Math.abs(n).toFixed(2);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+
+/* ---------------- state ----------------
+   events is the single source of truth:
+     { type:'hand', winner, points, label }
+     { type:'roll', mult }
+   Roll 1 is implicit and always exists, so undo can never delete it.
+   Everything else is rebuilt by recompute().                        */
+const M = {
+  players: ['', ''],
+  perGame: 0, perBox: 0, perPoint: 0,
+  target: 150, ginBonus: 25, undercutBonus: 25,
+  skunkDoubles: false
+};
+let events = [];
+let rolls = [];
+let collapse = {};   // roll number -> explicit user choice, overriding the default
+
+/* ---------------- persistence ----------------
+   The match is nothing but the settings plus the event list, so a save is small
+   and a restore rebuilds every T-chart and dollar figure exactly. Written after
+   every change; never silently discarded. */
+const SAVE_KEY = 'ginscorer.match.v1';
+
+function snapshot() {
+  return { v: 1, savedAt: new Date().toISOString(), M, events, collapse };
+}
+
+function save() {
+  let ok = false;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot()));
+    ok = true;
+  } catch (err) { ok = false; }
+
+  const el = $('saveState');
+  if (!el) return;
+  if (ok) {
+    el.className = 'savestate';
+    el.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  } else {
+    el.className = 'savestate bad';
+    el.textContent = 'NOT SAVING — this browser is blocking storage. Use Backup File.';
+  }
+}
+
+function adopt(d) {
+  if (!d || !d.M || !Array.isArray(d.events) || !Array.isArray(d.M.players)) return false;
+  Object.assign(M, d.M);
+  events = d.events;
+  collapse = d.collapse || {};
+  return true;
+}
+
+function restore() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? adopt(JSON.parse(raw)) : false;
+  } catch (err) { return false; }
+}
+
+/* ---------------- setup ---------------- */
+['perGame', 'perBox', 'perPoint'].forEach(id => {
+  $(id).addEventListener('blur', e => {
+    const v = parseFloat(e.target.value);
+    e.target.value = (isNaN(v) || v < 0 ? 0 : v).toFixed(2);
+  });
+});
+
+$('setup').addEventListener('submit', e => {
+  e.preventDefault();
+  const p1 = $('p1').value.trim(), p2 = $('p2').value.trim();
+  if (!p1 || !p2) { $('nameErr').style.display = 'block'; return; }
+  $('nameErr').style.display = 'none';
+
+  const num = id => Math.max(0, parseFloat($(id).value) || 0);
+  M.players = [p1, p2];
+  M.perGame = num('perGame');
+  M.perBox = num('perBox');
+  M.perPoint = num('perPoint');
+  M.target = Math.max(1, Math.round(num('target')) || 150);
+  M.ginBonus = Math.round(num('ginBonus'));
+  M.undercutBonus = Math.round(num('undercutBonus'));
+  M.skunkDoubles = $('skunk').checked;
+
+  events = [];
+  collapse = {};
+  startBoard();
+});
+
+function startBoard() {
+  $('segWho').innerHTML = M.players.map((n, i) =>
+    '<input type="radio" name="who" id="who' + i + '" value="' + i + '"' + (i ? '' : ' checked') + '>' +
+    '<label for="who' + i + '"></label>').join('');
+  M.players.forEach((n, i) => { $('segWho').children[i * 2 + 1].textContent = n; });
+
+  $('tagline').textContent = 'Three games at once · first to ' + M.target;
+  $('setup').style.display = 'none';
+  $('board').style.display = 'block';
+  syncEntryFields();
+  render();
+}
+
+/* Put the restored settings back on the setup form, so a later New Match keeps
+   the same stakes rather than resetting to zero. */
+function fillSetupForm() {
+  $('p1').value = M.players[0];
+  $('p2').value = M.players[1];
+  $('perGame').value = M.perGame.toFixed(2);
+  $('perBox').value = M.perBox.toFixed(2);
+  $('perPoint').value = M.perPoint.toFixed(2);
+  $('target').value = M.target;
+  $('ginBonus').value = M.ginBonus;
+  $('undercutBonus').value = M.undercutBonus;
+  $('skunk').checked = M.skunkDoubles;
+}
+
+/* ---------------- rules engine ---------------- */
+function newRoll(n, mult) {
+  return {
+    n, mult,
+    doneAt: 0,   // replay order in which this set's last game closed; 0 = still live
+    games: [0, 1, 2].map(i => ({
+      n: i + 1, open: true, pts: [0, 0], boxes: [0, 0],
+      entered: [false, false], winner: null,
+      tally: [[], []]   // each player's running totals, packed down their own column
+    }))
+  };
+}
+
+function recompute() {
+  rolls = [newRoll(1, 1)];
+  let seq = 0;
+  for (const ev of events) {
+    if (ev.type === 'roll') {
+      rolls.push(newRoll(rolls.length + 1, ev.mult));
+    } else {
+      // A hand scores into every live roll, each on its own column progression.
+      ev.route = rolls.map(r => ({ n: r.n, cols: scoreHand(r, ev) })).filter(x => x.cols.length);
+      // Stamp any set this hand just finished off, so we know which closed last.
+      for (const r of rolls) {
+        if (!r.doneAt && r.games.every(g => !g.open)) r.doneAt = ++seq;
+      }
+    }
+  }
+}
+
+function scoreHand(r, ev) {
+  const w = ev.winner, cols = [];
+  // Scores in every open column this player has already entered...
+  for (let c = 0; c < 3; c++) if (r.games[c].open && r.games[c].entered[w]) cols.push(c);
+  // ...and opens their lowest column not yet entered.
+  for (let c = 0; c < 3; c++) {
+    if (r.games[c].open && !r.games[c].entered[w]) { r.games[c].entered[w] = true; cols.push(c); break; }
+  }
+  cols.sort();
+  for (const c of cols) {
+    r.games[c].pts[w] += ev.points;
+    r.games[c].boxes[w] += 1;
+    r.games[c].tally[w].push(r.games[c].pts[w]);
+  }
+  for (const c of cols) {
+    if (r.games[c].open && r.games[c].pts[w] >= M.target) closeGame(r.games[c], w);
+  }
+  return cols.map(c => c + 1);
+}
+
+/* Closing only records the result — every dollar figure comes from value(),
+   so there is exactly one copy of the money rules. */
+function closeGame(g, w) {
+  g.open = false;
+  g.winner = w;
+}
+
+/* ---------------- actions ---------------- */
+const currentType = () => document.querySelector('input[name="type"]:checked').value;
+
+let ginPrefill = false;   // true while oppDw holds the untouched gin default
+
+function syncEntryFields() {
+  // Gin takes the loser's full deadwood, so the knocker's own count is moot.
+  const gin = currentType() === 'gin';
+  $('knockDwWrap').style.display = gin ? 'none' : '';
+  // Prefill 1 so a gin can be recorded in one click; type over it as needed.
+  if (gin) {
+    if ($('oppDw').value === '') { $('oppDw').value = '1'; ginPrefill = true; }
+  } else if (ginPrefill) {
+    // Don't let the default linger into a knock and score a phantom undercut.
+    $('oppDw').value = '';
+    ginPrefill = false;
+  }
+}
+document.querySelectorAll('input[name="type"]').forEach(r =>
+  r.addEventListener('change', syncEntryFields));
+$('oppDw').addEventListener('input', () => { ginPrefill = false; });
+
+$('addHand').addEventListener('click', () => {
+  const t = currentType();
+  const knocker = +document.querySelector('input[name="who"]:checked').value;
+  const o = parseInt($('oppDw').value, 10);
+  const k = parseInt($('knockDw').value, 10);
+
+  if (isNaN(o) || o < 0 || (t === 'knock' && (isNaN(k) || k < 0))) {
+    $('handErr').style.display = 'block';
+    return;
+  }
+  $('handErr').style.display = 'none';
+
+  let winner, points, label;
+  if (t === 'gin') {
+    winner = knocker; points = o + M.ginBonus;
+    label = 'Gin · ' + o + ' + ' + M.ginBonus;
+  } else if (o > k) {
+    winner = knocker; points = o - k;
+    label = 'Knock · ' + o + ' − ' + k;
+  } else {
+    winner = 1 - knocker; points = (k - o) + M.undercutBonus;
+    label = 'Undercut · ' + (k - o) + ' + ' + M.undercutBonus;
+  }
+
+  events.push({ type: 'hand', winner, points, label });
+  $('knockDw').value = '';
+  $('oppDw').value = '';
+  syncEntryFields();   // restore the gin default for the next hand
+  render();
+});
+
+$('addRoll').addEventListener('click', () => {
+  const mult = +document.querySelector('input[name="mult"]:checked').value;
+  events.push({ type: 'roll', mult });
+  $('m1').checked = true;
+  render();
+});
+
+$('undo').addEventListener('click', () => { events.pop(); render(); });
+
+$('reset').addEventListener('click', () => {
+  if (events.length && !confirm(
+      'Start a new match?\n\nThe current scores will be cleared and the saved copy removed. ' +
+      'Take a Backup File first if you want to keep this session.')) return;
+  events = [];
+  collapse = {};
+  try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* nothing to clear */ }
+  $('board').style.display = 'none';
+  $('setup').style.display = 'block';
+  $('over').style.display = 'none';
+  window.scrollTo(0, 0);
+});
+
+/* ---------------- backup files ----------------
+   localStorage is per-browser and one cache-clear from gone, so a match can
+   always be written out and read back on any device. */
+$('backup').addEventListener('click', () => {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) +
+                '-' + pad(d.getHours()) + pad(d.getMinutes());
+  const name = M.players.join('-v-').replace(/[^A-Za-z0-9-]/g, '') || 'match';
+
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(snapshot(), null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'gin-' + name + '-' + stamp + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+
+$('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+
+$('restoreFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let parsed = null;
+    try { parsed = JSON.parse(reader.result); } catch (err) { parsed = null; }
+    if (!adopt(parsed)) { alert('That file is not a saved gin match.'); return; }
+    fillSetupForm();
+    startBoard();
+  };
+  reader.onerror = () => alert('Could not read that file.');
+  reader.readAsText(file);
+});
+
+/* What one game is worth. Closed games are settled; open games are valued as they
+   currently stand, so "projected" and the per-chart preview always agree.
+   Returns null when there is no leader to pay. */
+function value(r, g) {
+  let w;
+  if (!g.open) w = g.winner;
+  else if (g.pts[0] === g.pts[1]) return null;
+  else w = g.pts[0] > g.pts[1] ? 0 : 1;
+
+  const l = 1 - w;
+  const ptDiff = g.pts[w] - g.pts[l];
+  const boxDiff = g.boxes[w] - g.boxes[l];
+  // A blank opponent early on is not yet a skunk, so a live game only carries the
+  // double once the leader is past 99. Closed games always count it.
+  const skunk = M.skunkDoubles && g.pts[l] === 0 && (!g.open || g.pts[w] > 99);
+  const base = M.perGame + boxDiff * M.perBox + ptDiff * M.perPoint;
+  const afterMult = base * r.mult;
+  const total = skunk ? afterMult * 2 : afterMult;
+
+  // signed toward player 1 (index 0) so totals can just be summed
+  return { w, ptDiff, boxDiff, skunk, afterMult, total, signed: w === 0 ? total : -total };
+}
+
+/* Line-by-line money under a chart, so the total ties back to the T. */
+function breakdown(r, g) {
+  const v = value(r, g);
+  if (!v) return '<div class="tcs">' + (g.tally[0].length || g.tally[1].length ? 'level' : '—') + '</div>';
+
+  const row = (lbl, val, cls) =>
+    '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + lbl + '</td><td>' + money(val) + '</td></tr>';
+
+  let html = '';
+  if (g.open) html += '<tr class="cap"><td colspan="2">if it ends now</td></tr>';
+  html += row('game', M.perGame);
+  html += row(v.boxDiff + ' box', v.boxDiff * M.perBox);
+  html += row(v.ptDiff + ' pt', v.ptDiff * M.perPoint);
+  if (r.mult > 1) html += row('roll ' + r.mult + '×', v.afterMult, 'mid');
+  if (v.skunk) html += row('skunk', v.total, 'mid');
+  html += row(esc(M.players[v.w]), v.total, 'tot pl' + v.w);
+
+  return '<table class="bd' + (g.open ? ' prov' : '') + '">' + html + '</table>';
+}
+
+/* A set is open by default while it still has a game running, and the one that
+   closed most recently stays open too. Everything older folds away. An explicit
+   click always wins. */
+function isCollapsed(r) {
+  if (r.n in collapse) return collapse[r.n];
+  if (r.games.some(g => g.open)) return false;
+  const newest = Math.max(...rolls.map(x => x.doneAt));
+  return r.doneAt !== newest;
+}
+
+$('rolls').addEventListener('click', e => {
+  const head = e.target.closest('.rhead');
+  if (!head) return;
+  const r = rolls.find(x => x.n === +head.dataset.roll);
+  if (r) { collapse[r.n] = !isCollapsed(r); render(); }
+});
+
+/* ---------------- render ---------------- */
+function render() {
+  recompute();
+
+  // ---- rolls ----
+  $('rolls').innerHTML = rolls.map(r => {
+    const live = r.games.some(g => g.open);
+    const collapsed = isCollapsed(r);
+
+    // Closed sets show what was won; live sets show where they stand.
+    let settled = 0, proj = 0;
+    for (const g of r.games) {
+      const v = value(r, g);
+      if (!v) continue;
+      proj += v.signed;
+      if (!g.open) settled += v.signed;
+    }
+    const net = live ? proj : settled;
+
+    const netTxt = net === 0 ? (live ? 'in play' : 'even')
+      : '<b>' + esc(M.players[net > 0 ? 0 : 1]) + '</b> ' + money(net);
+
+    const head =
+      '<div class="rhead" data-roll="' + r.n + '">' +
+        '<span class="rname"><span class="chev"></span>' +
+          'Roll ' + r.n +
+          '<span class="rmult' + (r.mult === 1 ? ' base' : '') + '">' + r.mult + '×</span></span>' +
+        '<span class="rnet' + (live ? ' prov' : '') +
+          (net > 0 ? ' pl0' : net < 0 ? ' pl1' : '') + '">' + netTxt + '</span>' +
+      '</div>';
+
+    if (collapsed) return '<div class="roll collapsed' + (live ? '' : ' done') + '">' + head + '</div>';
+
+    // Pad every chart in the roll to the same depth so the rules, totals and
+    // money lines read straight across. Game 1 is always the tallest, so this
+    // costs no extra height.
+    const depth = Math.max(1, ...r.games.map(g =>
+      Math.max(g.tally[0].length, g.tally[1].length)));
+
+    const charts = r.games.map(g => {
+      // Each column packs its own running totals — no blank row per hand.
+      let rows = '';
+      for (let i = 0; i < depth; i++) {
+        rows += '<tr>' + [0, 1].map(p => {
+          const v = g.tally[p][i];
+          return '<td>' + (v === undefined ? '&nbsp;' : v) + '</td>';
+        }).join('') + '</tr>';
+      }
+
+      const cls = p => g.open ? ''
+        : (g.winner === p ? ' class="won pl' + p + '"' : ' class="lost"');
+      const foot =
+        '<tr>' + [0, 1].map(p => '<td' + cls(p) + '>' + g.pts[p] + '</td>').join('') + '</tr>' +
+        '<tr class="bx">' + [0, 1].map(p => '<td>' + g.boxes[p] + 'b</td>').join('') + '</tr>';
+
+      return '<div class="tc' + (g.open ? '' : ' shut') + '">' +
+        '<div class="tcg">Game ' + g.n + '</div>' +
+        '<table class="tt"><thead><tr>' +
+          [0, 1].map(p => '<th>' + esc(M.players[p]) + '</th>').join('') +
+        '</tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+        '<tfoot>' + foot + '</tfoot></table>' +
+        breakdown(r, g) + '</div>';
+    }).join('');
+
+    return '<div class="roll' + (live ? '' : ' done') + '">' + head +
+      '<div class="charts">' + charts + '</div></div>';
+  }).join('');
+  $('rollCount').textContent = rolls.length > 1 ? rolls.length + ' live sets' : '';
+
+  // ---- settlement: closed games only, and closed + open as they stand ----
+  let net = 0, proj = 0, openGames = 0, closedGames = 0;
+  for (const r of rolls) for (const g of r.games) {
+    const v = value(r, g);
+    if (g.open) openGames++; else { closedGames++; net += v.signed; }
+    if (v) proj += v.signed;
+  }
+
+  const show = (amtEl, whoEl, amount, blank) => {
+    $(amtEl).textContent = money(amount);
+    // coloured by who is owed, matching that player's T-chart colour
+    $(amtEl).className = 'amt' + (amount > 0 ? ' pl0' : amount < 0 ? ' pl1' : '');
+    $(whoEl).textContent = amount === 0 ? blank
+      : M.players[amount > 0 ? 1 : 0] + ' owes ' + M.players[amount > 0 ? 0 : 1];
+  };
+  show('settledAmt', 'settledWho', net, closedGames ? 'All square' : 'Nothing closed yet');
+  show('projAmt', 'projWho', proj, 'All square');
+
+  $('pending').textContent = openGames
+    ? openGames + ' game' + (openGames === 1 ? '' : 's') + ' still open'
+    : 'Every game closed';
+
+  // the stakes this match is being played for
+  $('stakes').innerHTML =
+    '<span><b>' + money(M.perGame) + '</b> game</span>' +
+    '<span><b>' + money(M.perBox) + '</b> box</span>' +
+    '<span><b>' + money(M.perPoint) + '</b> point</span>' +
+    (M.skunkDoubles ? '<span class="sk">skunk doubles</span>' : '');
+
+  // ---- history (newest first) ----
+  let rn = 1;
+  const rows = events.map(ev => {
+    if (ev.type === 'roll') {
+      rn++;
+      return '<li class="rollev">Roll ' + rn + ' started &middot; ' + ev.mult + '× stakes</li>';
+    }
+    const route = (ev.route || []).map(x => 'R' + x.n + ':G' + x.cols.join(',')).join('  ');
+    return '<li><div class="top"><span class="lw">' + esc(M.players[ev.winner]) + '</span>' +
+      '<span class="ld">' + ev.label + '</span>' +
+      '<span class="lp">+' + ev.points + '</span></div>' +
+      '<div class="route">' + (route || 'no open game') + '</div></li>';
+  }).reverse().join('');
+  $('log').innerHTML = rows;
+
+  const handCount = events.filter(e => e.type === 'hand').length;
+  $('logEmpty').style.display = events.length ? 'none' : 'block';
+  $('handCount').textContent = handCount ? handCount + ' hands' : '';
+
+  const last = events[events.length - 1];
+  $('undo').disabled = !last;
+  $('undo').textContent = !last ? 'Undo'
+    : last.type === 'roll' ? 'Undo Roll ' + rolls.length : 'Undo Last Hand';
+
+  // ---- match state ----
+  $('entryCard').style.display = openGames ? '' : 'none';
+  $('over').style.display = openGames ? 'none' : 'block';
+  if (!openGames) {
+    $('over').textContent = (net === 0
+      ? 'All games complete — all square.'
+      : 'All games complete — ' + M.players[net > 0 ? 0 : 1] + ' wins ' + money(net) + '.')
+      + ' Roll it to keep playing.';
+  }
+
+  // Every path that changes the match ends here, so this is the one place a
+  // save can never be missed.
+  save();
+}
+
+// An interrupted match comes straight back — the user never has to ask for it.
+if (restore()) {
+  fillSetupForm();
+  startBoard();
+} else {
+  syncEntryFields();
+}
+</script>
+</body>
+</html>
